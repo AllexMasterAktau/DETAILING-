@@ -1,0 +1,6 @@
+{
+  "name": "Калькулятор и диагностика детейлинга",
+  "description": "Локальный терминал расчёта сметы, сроков и технологических рисков детейлинга по 7 направлениям ухода за автомобилем — Intelligent Business Systems®.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
