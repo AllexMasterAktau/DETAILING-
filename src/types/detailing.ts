@@ -83,11 +83,3 @@ export interface PersistedState {
   clientContact: string;
   comment: string;
 }
-
-export interface AnalystMessage {
-  id: string;
-  role: 'user' | 'analyst';
-  text: string;
-  createdAt: string;
-  modeLabel?: string;
-}

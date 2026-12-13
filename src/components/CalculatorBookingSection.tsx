@@ -8,7 +8,6 @@ import {
   Download,
   ExternalLink,
   Loader2,
-  MessageSquareText,
   Minus,
   Plus,
   Search,
@@ -71,7 +70,6 @@ interface CalculatorBookingSectionProps {
   onChangeClientContact: (v: string) => void;
   onChangeComment: (v: string) => void;
   onSubmitBooking: () => BookingRecord | null;
-  onOpenAnalyst: () => void;
 }
 
 export function CalculatorBookingSection({
@@ -100,7 +98,6 @@ export function CalculatorBookingSection({
   onChangeClientContact,
   onChangeComment,
   onSubmitBooking,
-  onOpenAnalyst,
 }: CalculatorBookingSectionProps) {
   const [brandFilter, setBrandFilter] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -522,15 +519,6 @@ export function CalculatorBookingSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenAnalyst}
-              className="min-h-[44px] px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <MessageSquareText className="w-4 h-4" aria-hidden="true" />
-              <span>Спросить мастера</span>
-            </button>
-
             <button
               type="button"
               onClick={() => void handleDownloadPdf()}

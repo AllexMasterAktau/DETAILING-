@@ -4,14 +4,12 @@ import { SectionId } from '../types/detailing';
 
 interface OverviewSectionProps {
   onJump: (section: SectionId) => void;
-  onOpenAnalyst: () => void;
 }
 
 const HERO_IMAGE_PATH = '/src/assets/images/detailing_studio_hero_1797093913804.jpg';
 
 export function OverviewSection({
   onJump,
-  onOpenAnalyst,
 }: OverviewSectionProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -54,14 +52,6 @@ export function OverviewSection({
               className="min-h-[44px] px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Выбрать дату и время
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenAnalyst}
-              className="min-h-[44px] px-4 py-2.5 border border-slate-300 hover:border-slate-400 text-slate-800 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Диалог с мастером
             </button>
           </div>
         </div>

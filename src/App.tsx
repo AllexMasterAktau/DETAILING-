@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AdminModal } from './components/AdminModal';
-import { AnalystModal } from './components/AnalystModal';
 import { CalculatorBookingSection } from './components/CalculatorBookingSection';
 import { DeveloperModal } from './components/DeveloperModal';
 import { Footer } from './components/Footer';
@@ -33,7 +32,6 @@ export default function App() {
     getFirstAvailableTimeSlot(loadPersistedState().bookedSlots, getTodayDateStr())
   );
   const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [isAnalystOpen, setIsAnalystOpen] = useState(false);
   const [isDeveloperOpen, setIsDeveloperOpen] = useState(false);
 
   // Sync font scale class on <html>
@@ -237,10 +235,7 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
-        <OverviewSection
-          onJump={handleJump}
-          onOpenAnalyst={() => setIsAnalystOpen(true)}
-        />
+        <OverviewSection onJump={handleJump} />
 
         <CalculatorBookingSection
           brandSelect={state.brandSelect}
@@ -278,7 +273,6 @@ export default function App() {
           }
           onChangeComment={(comment) => setState((prev) => ({ ...prev, comment }))}
           onSubmitBooking={handleSubmitBooking}
-          onOpenAnalyst={() => setIsAnalystOpen(true)}
         />
 
         <HistorySection
@@ -306,16 +300,6 @@ export default function App() {
         onClose={() => setIsAdminOpen(false)}
         services={state.catalogServices}
         onChangeServices={handleChangeCatalogServices}
-      />
-
-      <AnalystModal
-        isOpen={isAnalystOpen}
-        onClose={() => setIsAnalystOpen(false)}
-        brand={resolvedBrand}
-        year={state.year}
-        summary={summary}
-        selectedDate={selectedDate}
-        selectedTime={effectiveSelectedTime}
       />
 
       <DeveloperModal
