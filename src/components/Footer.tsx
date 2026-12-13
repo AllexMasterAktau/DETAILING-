@@ -2,34 +2,64 @@ import { useState } from 'react';
 import { Check, ExternalLink, Info } from 'lucide-react';
 import {
   buildDeveloperQuickWhatsAppUrl,
+  buildWhatsAppUrl,
   TELEGRAM_URL,
-  WHATSAPP_DISPLAY,
 } from '../utils/messengers';
 
 interface FooterProps {
   onOpenDeveloperModal: () => void;
   brand?: string;
   year?: number;
+  summaryText?: string;
 }
 
-export function Footer({ onOpenDeveloperModal, brand, year }: FooterProps) {
+export function Footer({
+  onOpenDeveloperModal,
+  brand,
+  year,
+  summaryText,
+}: FooterProps) {
   const [tgHint, setTgHint] = useState(false);
 
-  const waUrl = buildDeveloperQuickWhatsAppUrl(brand, year);
+  const waUrl = summaryText
+    ? buildWhatsAppUrl(summaryText).url
+    : buildDeveloperQuickWhatsAppUrl(brand, year);
 
   const handleTgClick = async () => {
-    try {
-      const msg = brand
+    const msg =
+      summaryText ||
+      (brand
         ? `Здравствуйте! Пишу по калькулятору детейлинга (${brand}${year ? `, ${year}` : ''}).`
-        : 'Здравствуйте! Пишу по терминалу «DETAILING Терминал» (Intelligent Business Systems®).';
+        : 'Здравствуйте! Пишу по терминалу «DETAILING Терминал» (Intelligent Business Systems®).');
+
+    const fallbackCopy = () => {
+      const ta = document.createElement('textarea');
+      ta.value = msg;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    };
+
+    try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(msg);
+      } else {
+        fallbackCopy();
       }
-      setTgHint(true);
-      setTimeout(() => setTgHint(false), 3000);
     } catch {
-      // Ignore clipboard failures
+      try {
+        fallbackCopy();
+      } catch {
+        // Ignore clipboard failures
+      }
     }
+
+    setTgHint(true);
+    setTimeout(() => setTgHint(false), 3000);
   };
 
   return (
@@ -49,9 +79,10 @@ export function Footer({ onOpenDeveloperModal, brand, year }: FooterProps) {
             href={waUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[44px] px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            aria-label="WhatsApp — Связаться с мастером"
+            className="min-h-[44px] px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <span>WhatsApp {WHATSAPP_DISPLAY}</span>
+            <span>WhatsApp · Связаться с мастером</span>
             <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
           </a>
 
@@ -59,17 +90,18 @@ export function Footer({ onOpenDeveloperModal, brand, year }: FooterProps) {
             href={TELEGRAM_URL}
             target="_blank"
             rel="noopener noreferrer"
+            aria-label="Telegram — Связаться с мастером"
             onClick={() => void handleTgClick()}
-            className="min-h-[44px] px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3.5 py-2 bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             {tgHint ? (
               <>
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Текст скопирован · t.me/AllexMaster</span>
+                <span>Сводка скопирована · Telegram</span>
               </>
             ) : (
               <>
-                <span>Telegram t.me/AllexMaster</span>
+                <span>Telegram · Связаться с мастером</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </>
             )}

@@ -24,6 +24,7 @@ import {
   isSlotBooked,
   resolveBrandName,
 } from './utils/calculator';
+import { buildCalculationRequestSummary } from './utils/messengers';
 import { loadPersistedState, savePersistedState } from './utils/storage';
 
 export default function App() {
@@ -66,6 +67,29 @@ export default function App() {
     }
     return getFirstAvailableTimeSlot(state.bookedSlots, selectedDate);
   }, [selectedTime, state.bookedSlots, selectedDate]);
+
+  const footerSummaryText = useMemo(() => {
+    if (summary.selectedCount === 0) return undefined;
+    return buildCalculationRequestSummary({
+      brand: resolvedBrand,
+      year: state.year,
+      summary,
+      date: selectedDate,
+      time: effectiveSelectedTime,
+      clientName: state.clientName,
+      clientContact: state.clientContact,
+      comment: state.comment,
+    });
+  }, [
+    resolvedBrand,
+    state.year,
+    summary,
+    selectedDate,
+    effectiveSelectedTime,
+    state.clientName,
+    state.clientContact,
+    state.comment,
+  ]);
 
   const handleJump = (section: SectionId) => {
     const el = document.getElementById(section);
@@ -247,6 +271,7 @@ export default function App() {
         onOpenDeveloperModal={() => setIsDeveloperOpen(true)}
         brand={resolvedBrand}
         year={state.year}
+        summaryText={footerSummaryText}
       />
 
       <MobileNav
