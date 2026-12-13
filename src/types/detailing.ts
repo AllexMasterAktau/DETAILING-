@@ -2,6 +2,8 @@ export type SectionId = 'overview' | 'calculator' | 'booking' | 'history';
 
 export type FontScale = 'md' | 'lg' | 'xl';
 
+export type PriceRoundingStep = 'none' | '100' | '500';
+
 export interface DetailingService {
   id: string;
   name: string;
@@ -11,6 +13,11 @@ export interface DetailingService {
   unitLabel: string;
   maxQty: number;
   note: string;
+}
+
+export interface AdminServiceItem extends DetailingService {
+  active: boolean;
+  isCustom?: boolean;
 }
 
 export type SelectedServicesMap = Record<string, number>;
@@ -68,6 +75,7 @@ export interface PersistedState {
   year: number;
   selectedServices: SelectedServicesMap;
   customPrices: CustomPricesMap;
+  catalogServices: AdminServiceItem[];
   bookedSlots: BookedSlot[];
   bookingHistory: BookingRecord[];
   fontScale: FontScale;

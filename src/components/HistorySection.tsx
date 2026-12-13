@@ -5,6 +5,7 @@ import { formatDateRu, formatHours, formatRub } from '../utils/calculator';
 import {
   buildSummaryFromBookingRecord,
   buildWhatsAppUrl,
+  copyTextWithFallback,
   TELEGRAM_URL,
 } from '../utils/messengers';
 import { exportBookingEstimateToPdf } from '../utils/pdfExport';
@@ -25,16 +26,9 @@ export function HistorySection({
 
   const handleCopy = async (rec: BookingRecord) => {
     const text = buildSummaryFromBookingRecord(rec);
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      }
-      setCopiedId(rec.id);
-      setTimeout(() => setCopiedId(null), 3000);
-    } catch {
-      setCopiedId(rec.id);
-      setTimeout(() => setCopiedId(null), 3000);
-    }
+    await copyTextWithFallback(text);
+    setCopiedId(rec.id);
+    setTimeout(() => setCopiedId(null), 3000);
   };
 
   const handlePdf = async (rec: BookingRecord) => {
@@ -136,10 +130,14 @@ export function HistorySection({
                   </div>
 
                   <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-                    <span>
-                      Клиент: {rec.clientName} ({rec.clientContact})
-                    </span>
-                    <span aria-hidden="true">·</span>
+                    {(rec.clientName || rec.clientContact) && (
+                      <>
+                        <span>
+                          Клиент: {[rec.clientName, rec.clientContact].filter(Boolean).join(' · ')}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    )}
                     <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       {formatRub(rec.totalPrice)}
                     </span>

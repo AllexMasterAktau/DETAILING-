@@ -1,16 +1,21 @@
-import { DETAILING_SERVICES, OTHER_BRAND_VALUE, TIME_SLOTS } from '../data/catalog';
+import { OTHER_BRAND_VALUE, TIME_SLOTS } from '../data/catalog';
 import {
+  AdminServiceItem,
   BookedSlot,
   CalculationLine,
   CalculationSummary,
-  CustomPricesMap,
+  PriceRoundingStep,
   SelectedServicesMap,
 } from '../types/detailing';
+
+export const MAX_SERVICE_PRICE = 2_000_000;
 
 export function safeNumber(val: unknown, fallback = 0): number {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   if (typeof val === 'string') {
-    const parsed = Number(val.replace(',', '.').replace(/\s+/g, '').trim());
+    const normalized = val.replace(',', '.').replace(/\s+/g, '').trim();
+    if (!normalized) return fallback;
+    const parsed = Number(normalized);
     if (Number.isFinite(parsed)) return parsed;
   }
   return fallback;
@@ -24,10 +29,59 @@ export function clampQty(qty: unknown, maxQty = 10): number {
 }
 
 export function sanitizePrice(price: unknown, fallback: number): number {
+  if (typeof price === 'string' && price.trim() === '') return fallback;
   const n = Math.round(safeNumber(price, fallback));
-  if (n < 100) return 100;
-  if (n > 2000000) return 2000000;
+  if (!Number.isFinite(n) || n < 0) return fallback >= 0 ? fallback : 0;
+  if (n > MAX_SERVICE_PRICE) return MAX_SERVICE_PRICE;
   return n;
+}
+
+export function validatePriceInput(
+  raw: string
+): { valid: true; value: number } | { valid: false; error: string } {
+  const trimmed = raw.replace(/\s+/g, '').replace(',', '.').trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Укажите цену (не пустое значение)' };
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) {
+    return { valid: false, error: 'Допустимы только числа' };
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || Number.isNaN(num)) {
+    return { valid: false, error: 'Некорректное число' };
+  }
+  if (num < 0) {
+    return { valid: false, error: 'Цена не может быть отрицательной' };
+  }
+  if (num > MAX_SERVICE_PRICE) {
+    return {
+      valid: false,
+      error: `Максимум ${new Intl.NumberFormat('ru-RU').format(MAX_SERVICE_PRICE)} ₽`,
+    };
+  }
+  return { valid: true, value: Math.round(num) };
+}
+
+export function applyBulkPriceAdjustment(
+  price: number,
+  percent: number,
+  rounding: PriceRoundingStep
+): number {
+  const safeBase = Number.isFinite(price) && price >= 0 ? price : 0;
+  const safePct = Number.isFinite(percent) ? percent : 0;
+  const adjusted = safeBase * (1 + safePct / 100);
+  if (!Number.isFinite(adjusted) || adjusted <= 0) return 0;
+
+  let result = Math.round(adjusted);
+  if (rounding === '100') {
+    result = Math.round(adjusted / 100) * 100;
+  } else if (rounding === '500') {
+    result = Math.round(adjusted / 500) * 500;
+  }
+
+  if (result < 0) return 0;
+  if (result > MAX_SERVICE_PRICE) return MAX_SERVICE_PRICE;
+  return result;
 }
 
 export function formatRub(amount: number): string {
@@ -119,20 +173,17 @@ export function resolveBrandName(brandSelect: string, customBrand: string): stri
 
 export function calculateSummary(
   selectedServices: SelectedServicesMap,
-  customPrices: CustomPricesMap,
+  catalogServices: AdminServiceItem[],
   year: number
 ): CalculationSummary {
   const lines: CalculationLine[] = [];
 
-  for (const service of DETAILING_SERVICES) {
+  for (const service of catalogServices) {
+    if (!service.active) continue;
     const rawQty = selectedServices[service.id];
     if (!rawQty || rawQty <= 0) continue;
     const qty = service.allowQty ? clampQty(rawQty, service.maxQty) : 1;
-    const customPrice = customPrices[service.id];
-    const unitPrice =
-      typeof customPrice === 'number' && Number.isFinite(customPrice) && customPrice > 0
-        ? sanitizePrice(customPrice, service.defaultPrice)
-        : service.defaultPrice;
+    const unitPrice = sanitizePrice(service.defaultPrice, 0);
 
     lines.push({
       service,

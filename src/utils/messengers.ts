@@ -6,8 +6,52 @@ export const WHATSAPP_DISPLAY = '+7 771 221 30 00';
 export const TELEGRAM_URL = 'https://t.me/AllexMaster';
 export const TELEGRAM_HANDLE = '@AllexMaster';
 
-function cleanLine(text: string, maxLen = 140): string {
-  return text.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, maxLen);
+export function cleanLine(text: string, maxLen = 140): string {
+  return text
+    .replace(/[\u0000-\u001F\u007F<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export async function copyTextWithFallback(
+  text: string
+): Promise<'copied' | 'manual'> {
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === 'function'
+    ) {
+      await navigator.clipboard.writeText(text);
+      return 'copied';
+    }
+  } catch {
+    // Fall through to execCommand fallback
+  }
+
+  try {
+    if (typeof document !== 'undefined') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) return 'copied';
+    }
+  } catch {
+    // Fall through to manual select mode
+  }
+
+  return 'manual';
 }
 
 export function buildCalculationRequestSummary(params: {
@@ -35,32 +79,38 @@ export function buildCalculationRequestSummary(params: {
 
   const lines: string[] = [
     bookingId
-      ? `Запись на детейлинг #${bookingId.slice(-4)} (DETAILING Терминал)`
+      ? `Заявка на детейлинг #${cleanLine(bookingId.slice(-4), 12)} (DETAILING Терминал)`
       : 'Расчёт детейлинга (DETAILING Терминал)',
     `Авто: ${cleanLine(brand, 60)} (${year} г.в.)`,
-    `Слот записи: ${formatDateRu(date)}${time ? `, время ${time}` : ' (время не выбрано)'}`,
+    `Слот записи: ${formatDateRu(date)}${time ? `, ${time}` : ' (время не выбрано)'}`,
   ];
 
   if (summary.lines.length > 0) {
     lines.push('Выбранные услуги:');
     for (const line of summary.lines) {
       const qtySuffix = line.qty > 1 ? ` × ${line.qty}` : '';
-      lines.push(`• ${line.service.name}${qtySuffix} — ${formatRub(line.lineTotal)}`);
+      lines.push(
+        `• ${cleanLine(line.service.name, 90)}${qtySuffix} — ${formatRub(line.lineTotal)}`
+      );
     }
   } else {
     lines.push('Услуги: предварительная консультация');
   }
 
-  lines.push(`Итоговая стоимость: ${formatRub(summary.totalPrice)}`);
+  lines.push(`Итоговая сумма: ${formatRub(summary.totalPrice)}`);
   lines.push(`Ориентировочное время: ~${formatHours(summary.totalHours)}`);
 
-  if (clientName.trim() || clientContact.trim()) {
+  const safeName = cleanLine(clientName, 60);
+  const safeContact = cleanLine(clientContact, 60);
+  if (safeName || safeContact) {
     lines.push(
-      `Клиент: ${cleanLine(clientName || '—', 50)} · ${cleanLine(clientContact || '—', 50)}`
+      `Клиент: ${[safeName, safeContact].filter(Boolean).join(' · ')}`
     );
   }
-  if (comment.trim()) {
-    lines.push(`Комментарий: ${cleanLine(comment, 140)}`);
+
+  const safeComment = cleanLine(comment, 180);
+  if (safeComment) {
+    lines.push(`Комментарий: ${safeComment}`);
   }
 
   lines.push('Intelligent Business Systems®');
@@ -69,21 +119,29 @@ export function buildCalculationRequestSummary(params: {
 
 export function buildSummaryFromBookingRecord(record: BookingRecord): string {
   const lines: string[] = [
-    `Запись на детейлинг #${record.id.slice(-4)} (DETAILING Терминал)`,
+    `Заявка на детейлинг #${cleanLine(record.id.slice(-4), 12)} (DETAILING Терминал)`,
     `Авто: ${cleanLine(record.brand, 60)} (${record.year} г.в.)`,
-    `Дата и время: ${formatDateRu(record.date)}, ${record.time}`,
+    `Слот записи: ${formatDateRu(record.date)}, ${record.time}`,
     'Выбранные услуги:',
     ...record.services.map((s) => {
       const qtySuffix = s.qty > 1 ? ` × ${s.qty}` : '';
-      return `• ${s.name}${qtySuffix} — ${formatRub(s.lineTotal)}`;
+      return `• ${cleanLine(s.name, 90)}${qtySuffix} — ${formatRub(s.lineTotal)}`;
     }),
-    `Итоговая стоимость: ${formatRub(record.totalPrice)}`,
+    `Итоговая сумма: ${formatRub(record.totalPrice)}`,
     `Ориентировочное время: ~${formatHours(record.totalHours)}`,
-    `Клиент: ${cleanLine(record.clientName || '—', 50)} · ${cleanLine(record.clientContact || '—', 50)}`,
   ];
-  if (record.comment.trim()) {
-    lines.push(`Комментарий: ${cleanLine(record.comment, 140)}`);
+
+  const safeName = cleanLine(record.clientName, 60);
+  const safeContact = cleanLine(record.clientContact, 60);
+  if (safeName || safeContact) {
+    lines.push(`Клиент: ${[safeName, safeContact].filter(Boolean).join(' · ')}`);
   }
+
+  const safeComment = cleanLine(record.comment, 180);
+  if (safeComment) {
+    lines.push(`Комментарий: ${safeComment}`);
+  }
+
   lines.push('Intelligent Business Systems®');
   return lines.join('\n');
 }
@@ -101,7 +159,10 @@ export function buildWhatsAppUrl(summaryText: string): {
   if (encoded.length > MAX_LEN) {
     wasTruncated = true;
     const rows = summaryText.split('\n');
-    while (rows.length > 5 && encodeURIComponent(rows.join('\n')).length > MAX_LEN - 60) {
+    while (
+      rows.length > 5 &&
+      encodeURIComponent(rows.join('\n')).length > MAX_LEN - 80
+    ) {
       rows.splice(Math.floor(rows.length / 2), 1);
     }
     text = `${rows.join('\n')}\n(Список сокращён для ссылки — полная смета в PDF)`;

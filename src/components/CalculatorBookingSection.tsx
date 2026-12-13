@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -12,21 +12,19 @@ import {
   Minus,
   Plus,
   Search,
-  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import {
   CAR_BRANDS,
   CAR_YEARS,
-  DETAILING_SERVICES,
   OTHER_BRAND_VALUE,
   TIME_SLOTS,
 } from '../data/catalog';
 import {
+  AdminServiceItem,
   BookedSlot,
   BookingRecord,
   CalculationSummary,
-  CustomPricesMap,
   SelectedServicesMap,
 } from '../types/detailing';
 import {
@@ -40,7 +38,9 @@ import {
 } from '../utils/calculator';
 import {
   buildCalculationRequestSummary,
+  buildSummaryFromBookingRecord,
   buildWhatsAppUrl,
+  copyTextWithFallback,
   TELEGRAM_URL,
 } from '../utils/messengers';
 import { exportBookingEstimateToPdf } from '../utils/pdfExport';
@@ -54,11 +54,10 @@ interface CalculatorBookingSectionProps {
   onChangeCustomBrand: (val: string) => void;
   onChangeYear: (val: number) => void;
   selectedServices: SelectedServicesMap;
-  customPrices: CustomPricesMap;
+  services: AdminServiceItem[];
   onToggleService: (id: string) => void;
   onChangeQty: (id: string, qty: number) => void;
   onClearServices: () => void;
-  onOpenPriceEditor: () => void;
   summary: CalculationSummary;
   selectedDate: string;
   selectedTime: string | null;
@@ -84,11 +83,10 @@ export function CalculatorBookingSection({
   onChangeCustomBrand,
   onChangeYear,
   selectedServices,
-  customPrices,
+  services,
   onToggleService,
   onChangeQty,
   onClearServices,
-  onOpenPriceEditor,
   summary,
   selectedDate,
   selectedTime,
@@ -107,9 +105,12 @@ export function CalculatorBookingSection({
   const [brandFilter, setBrandFilter] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
-  const [tgCopied, setTgCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [showSummaryPreview, setShowSummaryPreview] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const dispatchBoxRef = useRef<HTMLDivElement | null>(null);
+  const summaryTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const today = getTodayDateStr();
   const quickDates = [
@@ -118,6 +119,11 @@ export function CalculatorBookingSection({
     { label: 'Через 2 дня', value: addDaysToDateStr(today, 2) },
     { label: 'Через 3 дня', value: addDaysToDateStr(today, 3) },
   ];
+
+  const activeServices = useMemo(
+    () => services.filter((s) => s.active),
+    [services]
+  );
 
   const filteredBrands = useMemo(() => {
     const q = brandFilter.trim().toLowerCase();
@@ -131,6 +137,7 @@ export function CalculatorBookingSection({
     if (!q) return;
     const matches = CAR_BRANDS.filter((b) => b.toLowerCase().includes(q));
     if (matches.length > 0 && !matches.includes(brandSelect)) {
+      setConfirmedBooking(null);
       onChangeBrandSelect(matches[0]);
     }
   };
@@ -140,36 +147,54 @@ export function CalculatorBookingSection({
     [bookedSlots, selectedDate]
   );
 
-  const activeSummaryText = useMemo(
-    () =>
-      buildCalculationRequestSummary({
-        brand: resolvedBrand,
-        year,
-        summary,
-        date: confirmedBooking ? confirmedBooking.date : selectedDate,
-        time: confirmedBooking ? confirmedBooking.time : selectedTime,
-        clientName,
-        clientContact,
-        comment,
-        bookingId: confirmedBooking?.id,
-      }),
-    [
-      resolvedBrand,
+  const activeSummaryText = useMemo(() => {
+    if (confirmedBooking) {
+      return buildSummaryFromBookingRecord(confirmedBooking);
+    }
+    return buildCalculationRequestSummary({
+      brand: resolvedBrand,
       year,
       summary,
-      confirmedBooking,
-      selectedDate,
-      selectedTime,
+      date: selectedDate,
+      time: selectedTime,
       clientName,
       clientContact,
       comment,
-    ]
-  );
+    });
+  }, [
+    confirmedBooking,
+    resolvedBrand,
+    year,
+    summary,
+    selectedDate,
+    selectedTime,
+    clientName,
+    clientContact,
+    comment,
+  ]);
 
   const whatsappMeta = useMemo(
     () => buildWhatsAppUrl(activeSummaryText),
     [activeSummaryText]
   );
+
+  const triggerCopyWithFeedback = async (textToCopy: string) => {
+    const result = await copyTextWithFallback(textToCopy);
+    setCopyStatus(result);
+    if (result === 'manual') {
+      setShowSummaryPreview(true);
+      setTimeout(() => {
+        if (summaryTextareaRef.current) {
+          summaryTextareaRef.current.focus();
+          summaryTextareaRef.current.select();
+        }
+      }, 60);
+    } else {
+      setTimeout(() => {
+        setCopyStatus((prev) => (prev === 'copied' ? 'idle' : prev));
+      }, 4500);
+    }
+  };
 
   const handleBookClick = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,66 +212,64 @@ export function CalculatorBookingSection({
       setFormError('Выбранный временной слот уже занят или не выбран. Выберите свободное время.');
       return;
     }
-    if (!clientName.trim()) {
-      setFormError('Укажите ваше имя для оформления записи.');
-      return;
-    }
-    if (!clientContact.trim()) {
-      setFormError('Укажите телефон или ник в Telegram / WhatsApp для связи.');
-      return;
-    }
 
     const created = onSubmitBooking();
     if (!created) {
       setFormError('Этот слот уже занят. Пожалуйста, выберите другое свободное время.');
       return;
     }
+
     setConfirmedBooking(created);
+    const createdText = buildSummaryFromBookingRecord(created);
+    void triggerCopyWithFeedback(createdText);
+
+    setTimeout(() => {
+      dispatchBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
   };
 
   const handleCopySummary = async () => {
-    const fallbackCopy = () => {
-      const ta = document.createElement('textarea');
-      ta.value = activeSummaryText;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-    };
-
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(activeSummaryText);
-      } else {
-        fallbackCopy();
-      }
-    } catch {
-      try {
-        fallbackCopy();
-      } catch {
-        // Ignore clipboard errors
-      }
-    }
-    setTgCopied(true);
-    setTimeout(() => setTgCopied(false), 3500);
+    await triggerCopyWithFeedback(activeSummaryText);
   };
 
   const handleDownloadPdf = async () => {
     setPdfLoading(true);
     setPdfError(null);
     try {
+      const pdfSummary: CalculationSummary = confirmedBooking
+        ? {
+            lines: confirmedBooking.services.map((s) => ({
+              service: {
+                id: s.id,
+                name: s.name,
+                defaultPrice: s.unitPrice,
+                hours: s.hours,
+                allowQty: s.qty > 1,
+                unitLabel: 'услуга',
+                maxQty: 10,
+                note: '',
+              },
+              qty: s.qty,
+              unitPrice: s.unitPrice,
+              lineTotal: s.lineTotal,
+              lineHours: s.hours,
+            })),
+            totalPrice: confirmedBooking.totalPrice,
+            totalHours: confirmedBooking.totalHours,
+            selectedCount: confirmedBooking.services.length,
+            ageNote: null,
+          }
+        : summary;
+
       await exportBookingEstimateToPdf({
-        brand: resolvedBrand,
-        year,
-        summary,
+        brand: confirmedBooking ? confirmedBooking.brand : resolvedBrand,
+        year: confirmedBooking ? confirmedBooking.year : year,
+        summary: pdfSummary,
         date: confirmedBooking ? confirmedBooking.date : selectedDate,
         time: confirmedBooking ? confirmedBooking.time : selectedTime,
-        clientName,
-        clientContact,
-        comment,
+        clientName: confirmedBooking ? confirmedBooking.clientName : clientName,
+        clientContact: confirmedBooking ? confirmedBooking.clientContact : clientContact,
+        comment: confirmedBooking ? confirmedBooking.comment : comment,
         bookingId: confirmedBooking?.id,
       });
     } catch {
@@ -263,22 +286,11 @@ export function CalculatorBookingSection({
         id="calculator"
         className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6 scroll-mt-20"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <div className="text-xs text-slate-500">Калькулятор услуг</div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-              1. Автомобиль и галочки услуг
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenPriceEditor}
-            className="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Настроить цены</span>
-          </button>
+        <div className="border-b border-slate-100 pb-4">
+          <div className="text-xs text-slate-500">Калькулятор услуг</div>
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+            1. Автомобиль и галочки услуг
+          </h2>
         </div>
 
         {/* Car Brand (<select> + search + Other) & Year (<select>) */}
@@ -306,7 +318,11 @@ export function CalculatorBookingSection({
               id="brand-select"
               aria-label="Выбор марки автомобиля"
               value={brandSelect}
-              onChange={(e) => onChangeBrandSelect(e.target.value)}
+              onChange={(e) => {
+                setConfirmedBooking(null);
+                setCopyStatus('idle');
+                onChangeBrandSelect(e.target.value);
+              }}
               className="w-full min-h-[44px] px-3 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
             >
               {filteredBrands.map((brand) => (
@@ -322,7 +338,11 @@ export function CalculatorBookingSection({
                 type="text"
                 maxLength={60}
                 value={customBrand}
-                onChange={(e) => onChangeCustomBrand(e.target.value)}
+                onChange={(e) => {
+                  setConfirmedBooking(null);
+                  setCopyStatus('idle');
+                  onChangeCustomBrand(e.target.value);
+                }}
                 placeholder="Введите марку и модель вручную..."
                 className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-blue-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
               />
@@ -336,7 +356,11 @@ export function CalculatorBookingSection({
             <select
               id="year-select"
               value={year}
-              onChange={(e) => onChangeYear(Number(e.target.value))}
+              onChange={(e) => {
+                setConfirmedBooking(null);
+                setCopyStatus('idle');
+                onChangeYear(Number(e.target.value));
+              }}
               className="w-full min-h-[44px] px-3 py-2 text-sm font-mono font-semibold text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700 tabular-nums"
             >
               {CAR_YEARS.map((y) => (
@@ -353,12 +377,16 @@ export function CalculatorBookingSection({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-slate-800">
-              Отметьте нужные услуги ({DETAILING_SERVICES.length} позиций):
+              Отметьте нужные услуги ({activeServices.length} позиций):
             </span>
             {summary.selectedCount > 0 && (
               <button
                 type="button"
-                onClick={onClearServices}
+                onClick={() => {
+                  setConfirmedBooking(null);
+                  setCopyStatus('idle');
+                  onClearServices();
+                }}
                 className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-md inline-flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -368,95 +396,110 @@ export function CalculatorBookingSection({
           </div>
 
           <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
-            {DETAILING_SERVICES.map((svc) => {
-              const qty = selectedServices[svc.id] || 0;
-              const checked = qty > 0;
-              const price = customPrices[svc.id] ?? svc.defaultPrice;
-              const lineTotal = checked ? price * qty : price;
+            {activeServices.length === 0 ? (
+              <div className="p-6 text-center text-sm text-slate-500 bg-white">
+                В прайс-листе пока нет активных услуг.
+              </div>
+            ) : (
+              activeServices.map((svc) => {
+                const qty = selectedServices[svc.id] || 0;
+                const checked = qty > 0;
+                const price = svc.defaultPrice;
+                const lineTotal = checked ? price * qty : price;
 
-              return (
-                <div
-                  key={svc.id}
-                  className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                    checked ? 'bg-blue-50/45' : 'bg-white hover:bg-slate-50/70'
-                  }`}
-                >
-                  <label className="flex items-start gap-3.5 cursor-pointer flex-1 min-w-0">
-                    <span className="relative flex items-center justify-center shrink-0 mt-0.5">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => onToggleService(svc.id)}
-                        className="peer sr-only"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`w-6 h-6 rounded-md border flex items-center justify-center transition-colors ${
-                          checked
-                            ? 'bg-blue-700 border-blue-700 text-white'
-                            : 'bg-white border-slate-300 text-transparent'
-                        }`}
-                      >
-                        <Check className="w-4 h-4" />
-                      </span>
-                    </span>
-
-                    <span className="space-y-0.5 min-w-0">
-                      <span className="block text-sm sm:text-base font-medium text-slate-900 leading-snug">
-                        {svc.name}
-                      </span>
-                      <span className="block text-xs text-slate-500 leading-snug">
-                        {svc.note} · ~{formatHours(svc.hours)}
-                      </span>
-                    </span>
-                  </label>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-3 pl-9 sm:pl-0 shrink-0">
-                    {checked && svc.allowQty && (
-                      <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            qty <= 1 ? onToggleService(svc.id) : onChangeQty(svc.id, qty - 1)
-                          }
-                          aria-label={`Уменьшить количество для ${svc.name}`}
-                          className="w-9 h-9 flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                return (
+                  <div
+                    key={svc.id}
+                    className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                      checked ? 'bg-blue-50/45' : 'bg-white hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <label className="flex items-start gap-3.5 cursor-pointer flex-1 min-w-0">
+                      <span className="relative flex items-center justify-center shrink-0 mt-0.5">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setConfirmedBooking(null);
+                            setCopyStatus('idle');
+                            onToggleService(svc.id);
+                          }}
+                          className="peer sr-only"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`w-6 h-6 rounded-md border flex items-center justify-center transition-colors ${
+                            checked
+                              ? 'bg-blue-700 border-blue-700 text-white'
+                              : 'bg-white border-slate-300 text-transparent'
+                          }`}
                         >
-                          <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                        <span className="w-8 text-center font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                          {qty}
+                          <Check className="w-4 h-4" />
                         </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeQty(svc.id, clampQty(qty + 1, svc.maxQty))
-                          }
-                          disabled={qty >= svc.maxQty}
-                          aria-label={`Увеличить количество для ${svc.name}`}
-                          className="w-9 h-9 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                        >
-                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    )}
+                      </span>
 
-                    <div className="text-right">
-                      <div
-                        className={`font-mono text-sm sm:text-base font-semibold tabular-nums ${
-                          checked ? 'text-blue-800' : 'text-slate-900'
-                        }`}
-                      >
-                        {formatRub(lineTotal)}
-                      </div>
-                      {customPrices[svc.id] !== undefined && (
-                        <div className="text-[11px] text-blue-700">свой прайс</div>
+                      <span className="space-y-0.5 min-w-0">
+                        <span className="block text-sm sm:text-base font-medium text-slate-900 leading-snug">
+                          {svc.name}
+                        </span>
+                        <span className="block text-xs text-slate-500 leading-snug">
+                          {svc.note} · ~{formatHours(svc.hours)}
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 pl-9 sm:pl-0 shrink-0">
+                      {checked && svc.allowQty && (
+                        <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmedBooking(null);
+                              setCopyStatus('idle');
+                              if (qty <= 1) {
+                                onToggleService(svc.id);
+                              } else {
+                                onChangeQty(svc.id, qty - 1);
+                              }
+                            }}
+                            aria-label={`Уменьшить количество для ${svc.name}`}
+                            className="w-9 h-9 flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                          >
+                            <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <span className="w-8 text-center font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmedBooking(null);
+                              setCopyStatus('idle');
+                              onChangeQty(svc.id, clampQty(qty + 1, svc.maxQty));
+                            }}
+                            disabled={qty >= svc.maxQty}
+                            aria-label={`Увеличить количество для ${svc.name}`}
+                            className="w-9 h-9 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       )}
+
+                      <div className="text-right">
+                        <div
+                          className={`font-mono text-sm sm:text-base font-semibold tabular-nums ${
+                            checked ? 'text-blue-800' : 'text-slate-900'
+                          }`}
+                        >
+                          {formatRub(lineTotal)}
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -635,7 +678,7 @@ export function CalculatorBookingSection({
           <div className="space-y-3 pt-2 border-t border-slate-100">
             <div>
               <label htmlFor="client-name" className="block text-xs font-medium text-slate-700 mb-1">
-                Ваше имя
+                Ваше имя (необязательно)
               </label>
               <input
                 id="client-name"
@@ -644,6 +687,7 @@ export function CalculatorBookingSection({
                 value={clientName}
                 onChange={(e) => {
                   setFormError(null);
+                  setConfirmedBooking(null);
                   onChangeClientName(e.target.value);
                 }}
                 placeholder="Например: Алексей"
@@ -653,7 +697,7 @@ export function CalculatorBookingSection({
 
             <div>
               <label htmlFor="client-contact" className="block text-xs font-medium text-slate-700 mb-1">
-                Телефон или ник в мессенджере
+                Телефон или ник в мессенджере (необязательно)
               </label>
               <input
                 id="client-contact"
@@ -662,6 +706,7 @@ export function CalculatorBookingSection({
                 value={clientContact}
                 onChange={(e) => {
                   setFormError(null);
+                  setConfirmedBooking(null);
                   onChangeClientContact(e.target.value);
                 }}
                 placeholder="+7 777 ... или @username"
@@ -710,23 +755,33 @@ export function CalculatorBookingSection({
         </form>
 
         {/* Confirmed Booking / Direct Dispatch Box */}
-        <div className="border-t border-slate-200 pt-4 space-y-3">
+        <div ref={dispatchBoxRef} className="border-t border-slate-200 pt-4 space-y-3">
           {confirmedBooking ? (
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2">
               <div className="flex items-center gap-2 text-sm font-bold text-emerald-900">
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
                 <span>
-                  Запись подтверждена: {formatDateRu(confirmedBooking.date)}, {confirmedBooking.time}
+                  Заявка #{confirmedBooking.id.slice(-4)} подтверждена: {formatDateRu(confirmedBooking.date)}, {confirmedBooking.time}
                 </span>
               </div>
-              <p className="text-xs text-emerald-800">
-                Слот зафиксирован в расписании как «Занято». Отправьте сводку мастеру в WhatsApp или
-                Telegram либо сохраните PDF-талон.
+              <p className="text-xs text-emerald-800 leading-relaxed">
+                Слот зафиксирован как «Занято».{' '}
+                {copyStatus === 'copied'
+                  ? 'Текст заявки скопирован в буфер обмена — нажмите WhatsApp или Telegram для отправки мастеру.'
+                  : copyStatus === 'manual'
+                    ? 'Выделите и скопируйте готовый текст ниже, затем нажмите Telegram или откройте WhatsApp.'
+                    : 'Нажмите WhatsApp или Telegram ниже, чтобы сразу отправить готовую заявку мастеру.'}
               </p>
             </div>
           ) : (
             <div className="text-xs font-medium text-slate-600">
               Быстрая отправка текущей сметы и заявки:
+            </div>
+          )}
+
+          {copyStatus === 'copied' && !confirmedBooking && (
+            <div className="p-2.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+              Текст заявки скопирован в буфер обмена — можно сразу вставить в чат Telegram.
             </div>
           )}
 
@@ -771,7 +826,7 @@ export function CalculatorBookingSection({
               onClick={() => void handleCopySummary()}
               className="flex-1 min-h-[42px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5"
             >
-              {tgCopied ? (
+              {copyStatus === 'copied' ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                   <span>Текст заявки скопирован</span>
@@ -786,6 +841,14 @@ export function CalculatorBookingSection({
 
             <button
               type="button"
+              onClick={() => setShowSummaryPreview((v) => !v)}
+              className="min-h-[42px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium rounded-lg transition-colors"
+            >
+              {showSummaryPreview ? 'Скрыть текст' : 'Текст заявки'}
+            </button>
+
+            <button
+              type="button"
               onClick={() => void handleDownloadPdf()}
               disabled={pdfLoading}
               className="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5"
@@ -794,6 +857,23 @@ export function CalculatorBookingSection({
               <span>Скачать PDF</span>
             </button>
           </div>
+
+          {(showSummaryPreview || copyStatus === 'manual') && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-slate-600">
+                Готовый текст заявки (нажмите на поле, чтобы выделить всё):
+              </div>
+              <textarea
+                ref={summaryTextareaRef}
+                readOnly
+                rows={7}
+                value={activeSummaryText}
+                onFocus={(e) => e.currentTarget.select()}
+                onClick={(e) => e.currentTarget.select()}
+                className="w-full p-3 text-xs font-mono leading-relaxed text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
+              />
+            </div>
+          )}
         </div>
       </section>
     </div>

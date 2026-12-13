@@ -3,6 +3,7 @@ import { Check, ExternalLink, Info } from 'lucide-react';
 import {
   buildDeveloperQuickWhatsAppUrl,
   buildWhatsAppUrl,
+  copyTextWithFallback,
   TELEGRAM_URL,
 } from '../utils/messengers';
 
@@ -32,32 +33,7 @@ export function Footer({
         ? `Здравствуйте! Пишу по калькулятору детейлинга (${brand}${year ? `, ${year}` : ''}).`
         : 'Здравствуйте! Пишу по терминалу «DETAILING Терминал» (Intelligent Business Systems®).');
 
-    const fallbackCopy = () => {
-      const ta = document.createElement('textarea');
-      ta.value = msg;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-    };
-
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(msg);
-      } else {
-        fallbackCopy();
-      }
-    } catch {
-      try {
-        fallbackCopy();
-      } catch {
-        // Ignore clipboard failures
-      }
-    }
-
+    await copyTextWithFallback(msg);
     setTgHint(true);
     setTimeout(() => setTgHint(false), 3000);
   };

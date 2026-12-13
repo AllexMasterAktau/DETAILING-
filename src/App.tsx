@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AdminModal } from './components/AdminModal';
 import { AnalystModal } from './components/AnalystModal';
 import { CalculatorBookingSection } from './components/CalculatorBookingSection';
 import { DeveloperModal } from './components/DeveloperModal';
@@ -7,11 +8,9 @@ import { Header } from './components/Header';
 import { HistorySection } from './components/HistorySection';
 import { MobileNav } from './components/MobileNav';
 import { OverviewSection } from './components/OverviewSection';
-import { PriceEditorModal } from './components/PriceEditorModal';
-import { DETAILING_SERVICES } from './data/catalog';
 import {
+  AdminServiceItem,
   BookingRecord,
-  CustomPricesMap,
   PersistedState,
   SectionId,
 } from './types/detailing';
@@ -33,7 +32,7 @@ export default function App() {
   const [selectedTime, setSelectedTime] = useState<string | null>(() =>
     getFirstAvailableTimeSlot(loadPersistedState().bookedSlots, getTodayDateStr())
   );
-  const [isPriceEditorOpen, setIsPriceEditorOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isAnalystOpen, setIsAnalystOpen] = useState(false);
   const [isDeveloperOpen, setIsDeveloperOpen] = useState(false);
 
@@ -45,10 +44,22 @@ export default function App() {
     if (state.fontScale === 'xl') root.classList.add('font-scale-xl');
   }, [state.fontScale]);
 
-  // Persist user selections, custom prices, booked slots, and history locally in browser
+  // Persist user selections, catalog prices/services, booked slots, and history locally in browser
   useEffect(() => {
     savePersistedState(state);
   }, [state]);
+
+  // Hidden keyboard shortcut Ctrl + Shift + E to toggle Admin Mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyE') {
+        e.preventDefault();
+        setIsAdminOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const resolvedBrand = useMemo(
     () => resolveBrandName(state.brandSelect, state.customBrand),
@@ -56,8 +67,8 @@ export default function App() {
   );
 
   const summary = useMemo(
-    () => calculateSummary(state.selectedServices, state.customPrices, state.year),
-    [state.selectedServices, state.customPrices, state.year]
+    () => calculateSummary(state.selectedServices, state.catalogServices, state.year),
+    [state.selectedServices, state.catalogServices, state.year]
   );
 
   // Ensure selectedTime always points to a genuinely free slot (or null if date is full)
@@ -111,7 +122,7 @@ export default function App() {
   };
 
   const handleChangeQty = (serviceId: string, qty: number) => {
-    const svc = DETAILING_SERVICES.find((s) => s.id === serviceId);
+    const svc = state.catalogServices.find((s) => s.id === serviceId);
     const clamped = clampQty(qty, svc?.maxQty ?? 10);
     setState((prev) => ({
       ...prev,
@@ -120,6 +131,23 @@ export default function App() {
         [serviceId]: clamped,
       },
     }));
+  };
+
+  const handleChangeCatalogServices = (nextServices: AdminServiceItem[]) => {
+    const activeIds = new Set(nextServices.filter((s) => s.active).map((s) => s.id));
+    setState((prev) => {
+      const prunedSelected: Record<string, number> = {};
+      for (const [id, qty] of Object.entries(prev.selectedServices)) {
+        if (activeIds.has(id) && qty > 0) {
+          prunedSelected[id] = qty;
+        }
+      }
+      return {
+        ...prev,
+        catalogServices: nextServices,
+        selectedServices: prunedSelected,
+      };
+    });
   };
 
   const handleChangeDate = (nextDate: string) => {
@@ -199,17 +227,11 @@ export default function App() {
     setSelectedTime(getFirstAvailableTimeSlot(demoSlots, selectedDate));
   };
 
-  const handleSaveCustomPrices = (nextPrices: CustomPricesMap) => {
-    setState((prev) => ({
-      ...prev,
-      customPrices: nextPrices,
-    }));
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
         onJump={handleJump}
+        onOpenAdmin={() => setIsAdminOpen(true)}
         selectedCount={summary.selectedCount}
         bookingsCount={state.bookingHistory.length}
       />
@@ -233,13 +255,12 @@ export default function App() {
           }
           onChangeYear={(year) => setState((prev) => ({ ...prev, year }))}
           selectedServices={state.selectedServices}
-          customPrices={state.customPrices}
+          services={state.catalogServices}
           onToggleService={handleToggleService}
           onChangeQty={handleChangeQty}
           onClearServices={() =>
             setState((prev) => ({ ...prev, selectedServices: {} }))
           }
-          onOpenPriceEditor={() => setIsPriceEditorOpen(true)}
           summary={summary}
           selectedDate={selectedDate}
           selectedTime={effectiveSelectedTime}
@@ -280,14 +301,12 @@ export default function App() {
         bookingsCount={state.bookingHistory.length}
       />
 
-      {isPriceEditorOpen && (
-        <PriceEditorModal
-          isOpen={isPriceEditorOpen}
-          onClose={() => setIsPriceEditorOpen(false)}
-          customPrices={state.customPrices}
-          onSavePrices={handleSaveCustomPrices}
-        />
-      )}
+      <AdminModal
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        services={state.catalogServices}
+        onChangeServices={handleChangeCatalogServices}
+      />
 
       <AnalystModal
         isOpen={isAnalystOpen}
