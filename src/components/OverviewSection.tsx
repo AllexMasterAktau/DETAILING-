@@ -61,7 +61,7 @@ export function OverviewSection({
               onClick={onOpenAnalyst}
               className="min-h-[44px] px-4 py-2.5 border border-slate-300 hover:border-slate-400 text-slate-800 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
-              Диалог с аналитиком
+              Диалог с мастером
             </button>
           </div>
         </div>

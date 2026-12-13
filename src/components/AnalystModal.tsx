@@ -203,7 +203,7 @@ export function AnalystModal({
             <MessageSquareText className="w-5 h-5 text-blue-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2 id="analyst-dialog-title" className="font-display text-base font-semibold truncate">
-                Диалог с аналитиком
+                Диалог с мастером
               </h2>
               <div className="text-xs text-slate-300 truncate font-mono tabular-nums">
                 {brand} ({year}) · {formatRub(summary.totalPrice)} · {summary.selectedCount} усл.
@@ -214,7 +214,7 @@ export function AnalystModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть диалог с аналитиком"
+            aria-label="Закрыть диалог с мастером"
             className="w-10 h-10 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -246,7 +246,7 @@ export function AnalystModal({
               }`}
             >
               <div className="text-[11px] text-slate-500 mb-1 flex items-center gap-2">
-                <span>{msg.role === 'user' ? 'Вы' : 'Аналитик'}</span>
+                <span>{msg.role === 'user' ? 'Вы' : 'Мастер'}</span>
                 <span aria-hidden="true">·</span>
                 <span>{msg.createdAt}</span>
                 {msg.modeLabel && (
@@ -271,7 +271,7 @@ export function AnalystModal({
           {isLoading && (
             <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
               <Loader2 className="w-4 h-4 animate-spin text-blue-700" aria-hidden="true" />
-              <span>Аналитик проверяет смету и выбранный слот...</span>
+              <span>Мастер проверяет смету и выбранный слот...</span>
             </div>
           )}
         </div>
@@ -295,7 +295,7 @@ export function AnalystModal({
           <button
             type="submit"
             disabled={isLoading || !input.trim()}
-            aria-label="Отправить вопрос аналитику"
+            aria-label="Отправить вопрос мастеру"
             className="min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-blue-800 disabled:opacity-45 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 shrink-0"
           >
             <Send className="w-4 h-4" aria-hidden="true" />

@@ -528,7 +528,7 @@ export function CalculatorBookingSection({
               className="min-h-[44px] px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <MessageSquareText className="w-4 h-4" aria-hidden="true" />
-              <span>Спросить аналитика</span>
+              <span>Спросить мастера</span>
             </button>
 
             <button
